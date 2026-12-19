@@ -49,7 +49,8 @@ your sheet, **Upgrade List** and **Repair List**, and copies in the items from y
 old **Upgrades** tab (items with Category "Inspection" go to Repairs). The old tab
 isn't changed, so you can delete it once you're happy.
 
-Columns: Priority, Category, Item, Status, Price, Link, Notes, Done Date. You can
+Columns: Priority (Top, Medium or Low), Category, Item, Status, Price, Link, Notes,
+Done Date. Old numbered priorities convert as 1-3 Top, 4-7 Medium, 8+ Low. You can
 edit these tabs directly in the sheet too.
 
 ### Updating the script later

@@ -23,6 +23,11 @@
     if (s === 'Not doing') return 'st-skip';
     return 'st-open';
   }
+  var PRIORITIES = ['Top', 'Medium', 'Low'];
+  function prioRank(p) {
+    var i = PRIORITIES.indexOf(p);
+    return i === -1 ? PRIORITIES.length : i;
+  }
   function isOpen(it) { return CLOSED.indexOf(it.status) === -1; }
   function safeLink(url) { return /^https?:\/\//i.test(url || '') ? url : null; }
 
@@ -57,8 +62,7 @@
     }
 
     function byPriority(a, b) {
-      var pa = a.priority == null ? Infinity : Number(a.priority);
-      var pb = b.priority == null ? Infinity : Number(b.priority);
+      var pa = prioRank(a.priority), pb = prioRank(b.priority);
       if (pa !== pb) return pa - pb;
       return a.item.localeCompare(b.item);
     }
@@ -71,7 +75,7 @@
       var link = safeLink(it.link);
       return '<div class="card ' + statusClass(it.status) + '">' +
         '<div class="top"><span class="name">' +
-        (it.priority != null ? '<span class="prio" title="Priority">P' + esc(it.priority) + '</span> ' : '') +
+        (it.priority != null ? '<span class="prio prio-' + esc(String(it.priority).toLowerCase()) + '" title="Priority">' + esc(it.priority) + '</span> ' : '') +
         esc(it.item) + '</span>' +
         '<span class="pill">' + esc(it.status) + '</span></div>' +
         (meta.length ? '<div class="meta">' + meta.join(' · ') + '</div>' : '') +
@@ -216,7 +220,7 @@
     }).join('');
 
     form.item.value = it ? it.item : '';
-    form.priority.value = it && it.priority != null ? it.priority : '';
+    form.priority.value = it ? (PRIORITIES.indexOf(it.priority) === -1 ? '' : it.priority) : 'Medium';
     form.category.value = it && it.category ? it.category : '';
     form.status.value = it ? it.status : L.statuses[0];
     form.price.value = it && it.price != null ? it.price : '';

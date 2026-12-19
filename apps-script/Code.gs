@@ -24,6 +24,21 @@ const PROJECT_LISTS = {
 };
 const PROJECT_HEADERS = ['Priority', 'Category', 'Item', 'Status', 'Price', 'Link', 'Notes', 'Done Date'];
 const P = { priority: 1, category: 2, item: 3, status: 4, price: 5, link: 6, notes: 7, doneDate: 8 };
+const PRIORITIES = ['Top', 'Medium', 'Low'];
+
+/**
+ * Turns a priority into Top, Medium or Low. Old numeric priorities map as
+ * 1-3 = Top, 4-7 = Medium, 8 and up = Low. Blank stays blank.
+ */
+function priorityBucket_(v) {
+  const text = cleanText_(v);
+  if (!text) return '';
+  const match = PRIORITIES.filter(function (p) { return p.toLowerCase() === text.toLowerCase(); })[0];
+  if (match) return match;
+  const n = Number(text);
+  if (isNaN(n)) return text; // leave anything unexpected as typed
+  return n <= 3 ? 'Top' : n <= 7 ? 'Medium' : 'Low';
+}
 
 // ---- web app entry points ------------------------------------------------
 
@@ -321,7 +336,7 @@ function oldProjectRows_(list, status) {
     if (!item || cleanText_(get(row, c.priority)).toLowerCase() === 'priority') return;
     const isRepair = cleanText_(get(row, c.category)).toLowerCase() === 'inspection';
     if (isRepair !== (list === 'repairs')) return;
-    out.push([get(row, c.priority), get(row, c.category), item, status,
+    out.push([priorityBucket_(get(row, c.priority)), get(row, c.category), item, status,
       get(row, c.price), get(row, c.link), get(row, c.notes), '']);
   });
   return out;
@@ -333,6 +348,15 @@ function getProjects_(list) {
   const last = sheet.getLastRow();
   if (last < 2) return [];
   const values = sheet.getRange(2, 1, last - 1, PROJECT_HEADERS.length).getValues();
+
+  // One-time switch from numbered priorities to Top / Medium / Low.
+  const prios = values.map(function (row) { return [row[P.priority - 1]]; });
+  const bucketed = prios.map(function (p) { return [priorityBucket_(p[0])]; });
+  if (bucketed.some(function (b, i) { return b[0] !== prios[i][0]; })) {
+    sheet.getRange(2, P.priority, bucketed.length, 1).setValues(bucketed);
+    bucketed.forEach(function (b, i) { values[i][P.priority - 1] = b[0]; });
+  }
+
   const blankToNull = function (v) { return v === '' || v == null ? null : v; };
   const items = [];
   values.forEach(function (row, i) {
@@ -370,6 +394,8 @@ function saveProject_(b, isNew) {
   if (cfg.statuses.indexOf(status) < 0) throw new Error('Unknown status: ' + status);
   const link = cleanText_(b.link);
   if (link && !/^https?:\/\//i.test(link)) throw new Error('Links need to start with http:// or https://');
+  const priority = cleanText_(b.priority);
+  if (priority && PRIORITIES.indexOf(priority) < 0) throw new Error('Priority must be Top, Medium or Low');
 
   let row;
   if (isNew) {
@@ -381,7 +407,7 @@ function saveProject_(b, isNew) {
   const prevStatus = isNew ? '' : cleanText_(sheet.getRange(row, P.status).getValue());
 
   sheet.getRange(row, 1, 1, 7).setValues([[
-    numberOrBlank_(b.priority, 'Priority'), cleanText_(b.category), name, status,
+    priority, cleanText_(b.category), name, status,
     numberOrBlank_(b.price, 'Price'), link, cleanText_(b.notes),
   ]]);
   applyDone_(b, cfg, sheet, row, name, prevStatus, status);

@@ -90,7 +90,14 @@
       <h3 id="project-title">Add upgrade</h3>
       <label>Name <input type="text" name="item" required maxlength="160"></label>
       <div class="two">
-        <label>Priority (1 = first) <input type="number" name="priority" min="0" step="1"></label>
+        <label>Priority
+          <select name="priority">
+            <option>Top</option>
+            <option>Medium</option>
+            <option>Low</option>
+            <option value="">None</option>
+          </select>
+        </label>
         <label>Status <select name="status"></select></label>
       </div>
       <div class="two">
