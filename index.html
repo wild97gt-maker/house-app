@@ -1,0 +1,40 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="robots" content="noindex">
+  <title>House Maintenance</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <header>
+    <h1>House Maintenance</h1>
+    <p id="updated" class="muted"></p>
+  </header>
+
+  <div id="banner" class="banner" hidden></div>
+
+  <section class="tiles" aria-label="Summary">
+    <button class="tile tile-overdue" data-filter="overdue"><span id="count-overdue">–</span><small>Past due</small></button>
+    <button class="tile tile-soon" data-filter="soon"><span id="count-soon">–</span><small>Due soon</small></button>
+    <button class="tile tile-ok" data-filter="ok"><span id="count-ok">–</span><small>OK</small></button>
+  </section>
+
+  <section class="controls">
+    <input id="search" type="search" placeholder="Search items" aria-label="Search items">
+    <div class="chips" role="group" aria-label="Filter">
+      <button class="chip active" data-filter="all">All</button>
+      <button class="chip" data-filter="overdue">Past due</button>
+      <button class="chip" data-filter="soon">Due soon</button>
+      <button class="chip" data-filter="ok">OK</button>
+    </div>
+  </section>
+
+  <main id="list" aria-live="polite"><p class="muted">Loading…</p></main>
+
+  <script src="config.js"></script>
+  <script src="sample-data.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>
