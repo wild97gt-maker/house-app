@@ -77,8 +77,9 @@ dialog legend { font-size: .9rem; color: var(--muted); margin-bottom: 6px; }
 .actions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 14px; }
 .form-error { color: var(--overdue); font-size: .9rem; margin: 8px 0 0; }
 footer { text-align: center; margin: 24px 0 8px; }
+footer #device:empty { display: none; }
 footer button { background: none; border: 0; color: var(--accent); font: inherit; cursor: pointer; text-decoration: underline; padding: 0; }
-.toast { position: fixed; left: 50%; bottom: 20px; transform: translateX(-50%); background: var(--text); color: var(--bg);
+.toast { pointer-events: none; position: fixed; left: 50%; bottom: 20px; transform: translateX(-50%); background: var(--text); color: var(--bg);
   padding: 10px 16px; border-radius: 10px; font-size: .92rem; box-shadow: 0 4px 16px rgba(0,0,0,.2); }
 
 /* ---- Stage 3: page tabs, projects ---- */
@@ -108,3 +109,5 @@ dialog select { display: block; width: 100%; margin-top: 4px; padding: 9px 10px;
 .prio-top { color: var(--overdue); border-color: var(--overdue); }
 .prio-medium { color: var(--soon); border-color: var(--soon); }
 .prio-low { color: var(--muted); }
+#send-email { margin-top: 10px; font-size: .85rem; text-decoration: none; padding: 7px 12px; border: 1px solid var(--line); background: var(--card); color: var(--text); }
+footer #device { margin-bottom: 4px; }

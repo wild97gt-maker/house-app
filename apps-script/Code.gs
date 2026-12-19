@@ -66,6 +66,7 @@ function doPost(e) {
       if (body.action === 'projectAdd') return saveProject_(body, true);
       if (body.action === 'projectEdit') return saveProject_(body, false);
       if (body.action === 'projectStatus') return setProjectStatus_(body);
+      if (body.action === 'sendEmail') { weeklyEmail(); return {}; }
       throw new Error('Unknown action: ' + body.action);
     } finally {
       lock.releaseLock();
@@ -438,4 +439,156 @@ function applyDone_(b, cfg, sheet, row, name, prevStatus, status) {
   } else if (status !== 'Done') {
     cell.setValue('');
   }
+}
+
+// ---- weekly email (Stage 4) ------------------------------------------------
+//
+// Setup, once: add a Script Property REMINDER_EMAILS (comma-separated
+// addresses), then pick setupWeeklyEmail in the function menu above and click
+// Run. It schedules the email for Thursdays around noon and sends a preview now.
+// To send one any time: the "Email the weekly update now" button in the app,
+// or run weeklyEmail from the editor.
+
+const APP_URL = 'https://wild97gt-maker.github.io/house-app/';
+const EMAIL_DAY = 'THURSDAY';
+const EMAIL_HOUR = 12;
+const DUE_SOON_DAYS = 30;
+const EMAIL_LIST_MAX = 20;
+
+/** Run this once from the editor to schedule the email and send a preview. */
+function setupWeeklyEmail() {
+  ScriptApp.getProjectTriggers().forEach(function (t) {
+    if (t.getHandlerFunction() === 'weeklyEmail') ScriptApp.deleteTrigger(t);
+  });
+  ScriptApp.newTrigger('weeklyEmail')
+    .timeBased()
+    .onWeekDay(ScriptApp.WeekDay[EMAIL_DAY])
+    .atHour(EMAIL_HOUR)
+    .nearMinute(0)
+    .inTimezone(SpreadsheetApp.getActiveSpreadsheet().getSpreadsheetTimeZone())
+    .create();
+  weeklyEmail();
+}
+
+/** Turns the weekly email off. */
+function stopWeeklyEmail() {
+  ScriptApp.getProjectTriggers().forEach(function (t) {
+    if (t.getHandlerFunction() === 'weeklyEmail') ScriptApp.deleteTrigger(t);
+  });
+}
+
+/** Builds and sends the weekly summary. Runs on the schedule. */
+function weeklyEmail() {
+  const to = (PropertiesService.getScriptProperties().getProperty('REMINDER_EMAILS') || '')
+    .split(',').map(function (s) { return s.trim(); }).filter(String);
+  if (!to.length) throw new Error('Add a Script Property REMINDER_EMAILS with the addresses to send to.');
+  const email = buildWeeklyEmail_(new Date());
+  MailApp.sendEmail({ to: to.join(','), subject: email.subject, htmlBody: email.html, body: email.text, name: 'House App' });
+}
+
+function buildWeeklyEmail_(now) {
+  const tz = SpreadsheetApp.getActiveSpreadsheet().getSpreadsheetTimeZone();
+  const today = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+  const DAY = 24 * 60 * 60 * 1000;
+  const parse = function (s) {
+    const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(s || '');
+    return m ? new Date(Number(m[1]), Number(m[2]) - 1, Number(m[3])) : null;
+  };
+  const nice = function (d) { return Utilities.formatDate(d, tz, 'MMM d'); };
+
+  // Maintenance
+  const overdue = [], soon = [];
+  getMaintenance_().forEach(function (it) {
+    const next = parse(it.nextService);
+    if (!next) return;
+    const days = Math.round((next - today) / DAY);
+    if (days < 0) overdue.push({ name: it.item, days: days, next: next });
+    else if (days <= DUE_SOON_DAYS) soon.push({ name: it.item, days: days, next: next });
+  });
+  overdue.sort(function (a, b) { return a.next - b.next; });
+  soon.sort(function (a, b) { return a.next - b.next; });
+
+  // Projects
+  const inProgress = [], topOpen = [];
+  Object.keys(PROJECT_LISTS).forEach(function (list) {
+    const label = PROJECT_LISTS[list].label;
+    getProjects_(list).forEach(function (p) {
+      if (p.status === 'In progress') inProgress.push({ name: p.item, kind: label });
+      else if (p.priority === 'Top' && p.status !== 'Done' && p.status !== 'Not doing') topOpen.push({ name: p.item, kind: label });
+    });
+  });
+
+  // Done in the last 7 days, from History (by when it was logged).
+  const doneThisWeek = [];
+  const history = SpreadsheetApp.getActiveSpreadsheet().getSheetByName(HISTORY_TAB);
+  if (history && history.getLastRow() > 1) {
+    const since = new Date(now.getTime() - 7 * DAY);
+    history.getRange(2, 1, history.getLastRow() - 1, HISTORY_HEADERS.length).getValues().forEach(function (r) {
+      const logged = r[4] instanceof Date ? r[4] : r[0];
+      if (logged instanceof Date && logged >= since) {
+        doneThisWeek.push({ name: cleanText_(r[1]), by: cleanText_(r[2]), date: r[0] instanceof Date ? r[0] : logged });
+      }
+    });
+  }
+
+  const overdueText = function (d) {
+    const o = -d;
+    return o >= 60 ? Math.round(o / 30) + ' months overdue' : o + (o === 1 ? ' day' : ' days') + ' overdue';
+  };
+  const sections = [
+    { title: 'Past due', color: '#c2410c', rows: overdue.map(function (x) { return [x.name, overdueText(x.days)]; }),
+      empty: 'Nothing past due.' },
+    { title: 'Due in the next ' + DUE_SOON_DAYS + ' days', color: '#a16207',
+      rows: soon.map(function (x) { return [x.name, x.days === 0 ? 'Today' : nice(x.next)]; }), empty: 'Nothing coming up.' },
+    { title: 'In progress', color: '#2b4c7e', rows: inProgress.map(function (x) { return [x.name, x.kind]; }),
+      empty: 'No projects in progress.' },
+    { title: 'Top priority, not started', color: '#2b4c7e', rows: topOpen.map(function (x) { return [x.name, x.kind]; }),
+      empty: 'No open Top-priority projects.' },
+    { title: 'Done this week', color: '#15803d',
+      rows: doneThisWeek.map(function (x) { return [x.name, nice(x.date) + (x.by ? ' · ' + x.by : '')]; }), empty: 'Nothing logged this week.' },
+  ];
+
+  const subjectBits = [];
+  if (overdue.length) subjectBits.push(overdue.length + ' past due');
+  if (soon.length) subjectBits.push(soon.length + ' due soon');
+  if (doneThisWeek.length) subjectBits.push(doneThisWeek.length + ' done this week');
+  const subject = 'House update: ' + (subjectBits.length ? subjectBits.join(', ') : 'all caught up');
+
+  return { subject: subject, html: emailHtml_(sections), text: emailText_(sections) };
+}
+
+function htmlEsc_(s) {
+  return String(s).replace(/[&<>"']/g, function (c) {
+    return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c];
+  });
+}
+
+function emailHtml_(sections) {
+  const body = sections.map(function (s) {
+    const shown = s.rows.slice(0, EMAIL_LIST_MAX);
+    const more = s.rows.length - shown.length;
+    const rows = shown.length
+      ? shown.map(function (r) {
+        return '<tr><td style="padding:6px 0;border-bottom:1px solid #eee;">' + htmlEsc_(r[0]) + '</td>' +
+          '<td style="padding:6px 0 6px 12px;border-bottom:1px solid #eee;color:#6b6f76;text-align:right;white-space:nowrap;">' + htmlEsc_(r[1]) + '</td></tr>';
+      }).join('') + (more > 0 ? '<tr><td colspan="2" style="padding:6px 0;color:#6b6f76;">and ' + more + ' more</td></tr>' : '')
+      : '<tr><td style="padding:6px 0;color:#6b6f76;">' + htmlEsc_(s.empty) + '</td></tr>';
+    return '<h3 style="margin:22px 0 6px;font-size:15px;color:' + s.color + ';">' + htmlEsc_(s.title) +
+      (s.rows.length ? ' (' + s.rows.length + ')' : '') + '</h3>' +
+      '<table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="font-size:14px;">' + rows + '</table>';
+  }).join('');
+  return '<div style="font-family:-apple-system,Segoe UI,Roboto,Helvetica,Arial,sans-serif;color:#1f2328;max-width:560px;margin:0 auto;padding:8px;">' +
+    '<h2 style="margin:0 0 4px;font-size:20px;">This week at the house</h2>' +
+    '<p style="margin:0;color:#6b6f76;font-size:14px;">Anything you can fit in this weekend?</p>' +
+    body +
+    '<p style="margin:26px 0 8px;"><a href="' + APP_URL + '" style="background:#2b4c7e;color:#fff;text-decoration:none;padding:10px 16px;border-radius:8px;font-size:14px;display:inline-block;">Open the House app</a></p>' +
+    '</div>';
+}
+
+function emailText_(sections) {
+  return 'This week at the house\n\n' + sections.map(function (s) {
+    const lines = s.rows.slice(0, EMAIL_LIST_MAX).map(function (r) { return '- ' + r[0] + ' (' + r[1] + ')'; });
+    if (s.rows.length > EMAIL_LIST_MAX) lines.push('- and ' + (s.rows.length - EMAIL_LIST_MAX) + ' more');
+    return s.title.toUpperCase() + '\n' + (lines.length ? lines.join('\n') : s.empty);
+  }).join('\n\n') + '\n\nOpen the app: ' + APP_URL + '\n';
 }

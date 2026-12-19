@@ -230,6 +230,21 @@
     pages[name].onShow();
   }
 
+  // Sends the weekly summary email right away (same as the Thursday one).
+  $('send-email').addEventListener('click', function () {
+    if (needsSheet()) return;
+    var btn = $('send-email');
+    btn.disabled = true;
+    btn.textContent = 'Sending…';
+    save({ action: 'sendEmail' })
+      .then(function () { toast('Update email sent'); })
+      .catch(function (err) { if (err.message !== 'cancelled') toast(err.message); })
+      .then(function () {
+        btn.disabled = false;
+        btn.textContent = 'Email the weekly update now';
+      });
+  });
+
   function start() {
     $('add-btn').addEventListener('click', function () {
       if (!needsSheet()) pages[currentPage].onAdd();

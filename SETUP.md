@@ -53,6 +53,22 @@ Columns: Priority (Top, Medium or Low), Category, Item, Status, Price, Link, Not
 Done Date. Old numbered priorities convert as 1-3 Top, 4-7 Medium, 8+ Low. You can
 edit these tabs directly in the sheet too.
 
+## 4. Weekly email (Stage 4)
+
+Every Thursday around noon, the script emails a summary: past due, due in the
+next 30 days, projects in progress, open Top-priority projects, and what got
+done that week. It's sent from the Google account that owns the sheet.
+
+1. In the Apps Script editor, open **Project Settings** (gear icon) > **Script Properties**
+   and add `REMINDER_EMAILS` with the addresses, separated by commas.
+2. Back in the **Editor** (`< >` icon), pick **setupWeeklyEmail** in the function
+   dropdown at the top, then click **Run**. Google asks for permission to send email
+   as you: click through the same "unverified app" screens as before.
+3. A preview email arrives right away. After that, it comes every Thursday.
+
+To send one any time, use **Email the weekly update now** at the bottom of the app.
+To turn the schedule off, run **stopWeeklyEmail** the same way.
+
 ### Updating the script later
 
 When the script changes in a later stage: paste the new code, save, then
