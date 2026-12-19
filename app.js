@@ -81,7 +81,10 @@
       '<span class="pill">' + (it.days === null ? 'No date' : relText(it.days)) + '</span></div>' +
       '<div class="meta">Due ' + fmt(it.next) + ' · ' + esc(meta) + '</div>' +
       (it.diyInstructions ? '<div class="meta">' + esc(it.diyInstructions) + '</div>' : '') +
-      '</div>';
+      '<div class="actions-row">' +
+      '<button class="btn primary" type="button" data-action="done" data-row="' + it.row + '">Done</button>' +
+      '<button class="btn" type="button" data-action="edit" data-row="' + it.row + '">Edit</button>' +
+      '</div></div>';
   }
 
   var GROUPS = [
@@ -132,6 +135,7 @@
 
   // ---- load --------------------------------------------------------------
   function load() {
+    $('banner').hidden = true;
     if (!cfg.scriptUrl) {
       banner('Showing sample data. This app isn\u2019t connected to your Google Sheet yet.');
       state.items = enrich(window.HOUSE_APP_SAMPLE || []);
@@ -155,10 +159,225 @@
       });
   }
 
+  // ---- writes (Stage 2) --------------------------------------------------
+  var KEY_PASS = 'houseApp.passcode';
+  var KEY_PERSON = 'houseApp.person';
+  var store = {
+    get: function (k) { try { return localStorage.getItem(k); } catch (e) { return null; } },
+    set: function (k, v) { try { localStorage.setItem(k, v); } catch (e) { /* private mode */ } },
+    del: function (k) { try { localStorage.removeItem(k); } catch (e) { /* ignore */ } },
+  };
+
+  function isoToday() {
+    var d = new Date();
+    return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
+  }
+  function isoDate(d) {
+    return d ? d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0') : '';
+  }
+
+  function toast(text) {
+    var t = $('toast');
+    t.textContent = text;
+    t.hidden = false;
+    clearTimeout(toast.timer);
+    toast.timer = setTimeout(function () { t.hidden = true; }, 3000);
+  }
+
+  function post(body) {
+    return fetch(cfg.scriptUrl, { method: 'POST', body: JSON.stringify(body) })
+      .then(function (r) {
+        return r.json().catch(function () {
+          // An HTML error page instead of JSON usually means the script in the
+          // sheet is an older version without doPost.
+          throw new Error('The script in your Google Sheet needs updating. See SETUP.md.');
+        });
+      })
+      .then(function (data) {
+        if (!data.ok) throw new Error(data.error || 'Something went wrong');
+        return data;
+      });
+  }
+
+  // Sends a change with this device's passcode. Asks for it first if needed,
+  // and again if the saved one stops working (e.g. it was changed).
+  function save(body) {
+    return unlock().then(function () {
+      return post(Object.assign({ passcode: store.get(KEY_PASS), by: store.get(KEY_PERSON) }, body));
+    }).catch(function (err) {
+      if (err.message === 'Wrong passcode') {
+        store.del(KEY_PASS);
+        renderDevice();
+        throw new Error('The saved passcode no longer works. Try again to enter the new one.');
+      }
+      throw err;
+    });
+  }
+
+  var unlockWaiter = null;
+  function unlock() {
+    if (store.get(KEY_PASS) && store.get(KEY_PERSON)) return Promise.resolve();
+    return new Promise(function (resolve, reject) {
+      unlockWaiter = { resolve: resolve, reject: reject };
+      var form = $('unlock-form');
+      form.reset();
+      formError(form, '');
+      var people = cfg.people || [];
+      var current = store.get(KEY_PERSON);
+      $('people').innerHTML = people.map(function (p, i) {
+        var checked = current ? current === p : i === 0;
+        return '<label><input type="radio" name="person" value="' + esc(p) + '"' + (checked ? ' checked' : '') + ' required> ' + esc(p) + '</label>';
+      }).join('');
+      $('unlock-dialog').showModal();
+    });
+  }
+
+  $('unlock-form').addEventListener('submit', function (e) {
+    e.preventDefault();
+    var form = e.target;
+    var passcode = form.passcode.value.trim();
+    var person = (form.querySelector('input[name=person]:checked') || {}).value;
+    var btn = form.querySelector('[type=submit]');
+    btn.disabled = true;
+    formError(form, '');
+    post({ action: 'check', passcode: passcode })
+      .then(function () {
+        store.set(KEY_PASS, passcode);
+        store.set(KEY_PERSON, person);
+        renderDevice();
+        $('unlock-dialog').close('ok');
+        if (unlockWaiter) unlockWaiter.resolve();
+        unlockWaiter = null;
+      })
+      .catch(function (err) { formError(form, err.message); })
+      .then(function () { btn.disabled = false; });
+  });
+  $('unlock-dialog').addEventListener('close', function () {
+    if (unlockWaiter) { unlockWaiter.reject(new Error('cancelled')); unlockWaiter = null; }
+  });
+
+  function formError(form, text) {
+    var p = form.querySelector('.form-error');
+    p.textContent = text;
+    p.hidden = !text;
+  }
+
+  function renderDevice() {
+    var person = store.get(KEY_PERSON);
+    var f = $('device');
+    if (!cfg.scriptUrl || !person || !store.get(KEY_PASS)) { f.innerHTML = ''; return; }
+    f.innerHTML = 'This device: ' + esc(person) + ' · <button type="button" id="switch-person">Switch person</button>' +
+      ' · <button type="button" id="forget-device">Forget this device</button>';
+    $('switch-person').onclick = function () {
+      var people = cfg.people || [];
+      var next = people[(people.indexOf(person) + 1) % people.length] || person;
+      store.set(KEY_PERSON, next);
+      renderDevice();
+      toast('This device is now ' + next);
+    };
+    $('forget-device').onclick = function () {
+      store.del(KEY_PASS);
+      store.del(KEY_PERSON);
+      renderDevice();
+      toast('This device will ask for the passcode next time');
+    };
+  }
+
+  function itemByRow(row) {
+    return state.items.filter(function (it) { return it.row === row; })[0];
+  }
+
+  var current = null; // item being marked done or edited
+
+  function openDone(it) {
+    current = it;
+    var form = $('done-form');
+    form.reset();
+    formError(form, '');
+    $('done-name').textContent = it.item;
+    form.date.value = isoToday();
+    form.date.max = isoToday();
+    $('done-dialog').showModal();
+  }
+
+  function openItem(it) {
+    current = it || null;
+    var form = $('item-form');
+    form.reset();
+    formError(form, '');
+    $('item-title').textContent = it ? 'Edit item' : 'Add item';
+    form.item.value = it ? it.item : '';
+    form.intervalMonths.value = it && it.intervalMonths ? it.intervalMonths : '';
+    form.lastMaintained.value = it ? isoDate(it.last) : isoToday();
+    form.estimatedCost.value = it && it.estimatedCost != null ? it.estimatedCost : '';
+    form.diyInstructions.value = it && it.diyInstructions ? it.diyInstructions : '';
+    $('item-dialog').showModal();
+  }
+
+  function submitWith(form, dialog, body, doneText) {
+    var btn = form.querySelector('[type=submit]');
+    btn.disabled = true;
+    formError(form, '');
+    save(body)
+      .then(function () {
+        dialog.close();
+        toast(doneText);
+        load();
+      })
+      .catch(function (err) {
+        if (err.message !== 'cancelled') formError(form, err.message);
+      })
+      .then(function () { btn.disabled = false; });
+  }
+
+  $('done-form').addEventListener('submit', function (e) {
+    e.preventDefault();
+    var f = e.target;
+    submitWith(f, $('done-dialog'),
+      { action: 'done', row: current.row, item: current.item, date: f.date.value, note: f.note.value },
+      'Marked ' + current.item + ' done');
+  });
+
+  $('item-form').addEventListener('submit', function (e) {
+    e.preventDefault();
+    var f = e.target;
+    var body = {
+      action: current ? 'edit' : 'add',
+      item: f.item.value,
+      intervalMonths: f.intervalMonths.value,
+      lastMaintained: f.lastMaintained.value,
+      estimatedCost: f.estimatedCost.value,
+      diyInstructions: f.diyInstructions.value,
+    };
+    if (current) { body.row = current.row; body.originalItem = current.item; }
+    submitWith(f, $('item-dialog'), body, current ? 'Saved ' + f.item.value : 'Added ' + f.item.value);
+  });
+
+  function needsSheet() {
+    if (cfg.scriptUrl) return false;
+    toast('Connect your Google Sheet first (see SETUP.md)');
+    return true;
+  }
+
+  $('list').addEventListener('click', function (e) {
+    var b = e.target.closest('[data-action]');
+    if (!b || needsSheet()) return;
+    var it = itemByRow(Number(b.dataset.row));
+    if (!it) return;
+    if (b.dataset.action === 'done') openDone(it);
+    else openItem(it);
+  });
+  $('add-btn').addEventListener('click', function () { if (!needsSheet()) openItem(null); });
+  document.querySelectorAll('[data-close]').forEach(function (b) {
+    b.addEventListener('click', function () { b.closest('dialog').close(); });
+  });
+
+  // ---- wiring ------------------------------------------------------------
   document.querySelectorAll('[data-filter]').forEach(function (b) {
     b.addEventListener('click', function () { setFilter(b.dataset.filter); });
   });
   $('search').addEventListener('input', function (e) { state.search = e.target.value; render(); });
 
+  renderDevice();
   load();
 })();

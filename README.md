@@ -4,7 +4,7 @@ A simple home maintenance dashboard. It reads a Google Sheet through Google Apps
 and runs on GitHub Pages. No login and no build step.
 
 - `index.html`, `style.css`, `app.js`: the page
-- `config.js`: the Apps Script URL and the "due soon" window (30 days)
+- `config.js`: the Apps Script URL, the "due soon" window (30 days) and the people who can mark things done
 - `apps-script/Code.gs`: the script that lives in the Google Sheet
 - `sample-data.js`: shown until the sheet is connected
 

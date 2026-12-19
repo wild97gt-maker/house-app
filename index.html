@@ -9,8 +9,11 @@
 </head>
 <body>
   <header>
-    <h1>House Maintenance</h1>
-    <p id="updated" class="muted"></p>
+    <div>
+      <h1>House Maintenance</h1>
+      <p id="updated" class="muted"></p>
+    </div>
+    <button id="add-btn" class="btn primary" type="button">+ Add item</button>
   </header>
 
   <div id="banner" class="banner" hidden></div>
@@ -32,6 +35,60 @@
   </section>
 
   <main id="list" aria-live="polite"><p class="muted">Loading…</p></main>
+
+  <footer id="device" class="muted"></footer>
+
+  <div id="toast" class="toast" role="status" hidden></div>
+
+  <!-- Mark done -->
+  <dialog id="done-dialog">
+    <form method="dialog" id="done-form">
+      <h3>Mark done</h3>
+      <p id="done-name" class="dialog-sub"></p>
+      <label>Date done <input type="date" name="date" required></label>
+      <label>Note (optional) <input type="text" name="note" placeholder="e.g. used the 16x25 filter"></label>
+      <p class="form-error" hidden></p>
+      <div class="actions">
+        <button type="button" class="btn" data-close>Cancel</button>
+        <button type="submit" class="btn primary">Save</button>
+      </div>
+    </form>
+  </dialog>
+
+  <!-- Add / edit -->
+  <dialog id="item-dialog">
+    <form method="dialog" id="item-form">
+      <h3 id="item-title">Add item</h3>
+      <label>Item <input type="text" name="item" required maxlength="120"></label>
+      <label>How often (months) <input type="number" name="intervalMonths" min="1" step="1" required></label>
+      <label>Last done <input type="date" name="lastMaintained" required></label>
+      <label>Estimated cost (optional) <input type="number" name="estimatedCost" min="0" step="any"></label>
+      <label>DIY instructions or notes (optional) <textarea name="diyInstructions" rows="3"></textarea></label>
+      <p class="form-error" hidden></p>
+      <div class="actions">
+        <button type="button" class="btn" data-close>Cancel</button>
+        <button type="submit" class="btn primary">Save</button>
+      </div>
+    </form>
+  </dialog>
+
+  <!-- Passcode, once per device -->
+  <dialog id="unlock-dialog">
+    <form method="dialog" id="unlock-form">
+      <h3>Set up this device</h3>
+      <p class="dialog-sub">You only need to do this once on each phone or computer.</p>
+      <label>Passcode <input type="password" name="passcode" required autocomplete="current-password"></label>
+      <fieldset>
+        <legend>Who's using this device?</legend>
+        <div id="people"></div>
+      </fieldset>
+      <p class="form-error" hidden></p>
+      <div class="actions">
+        <button type="button" class="btn" data-close>Cancel</button>
+        <button type="submit" class="btn primary">Continue</button>
+      </div>
+    </form>
+  </dialog>
 
   <script src="config.js"></script>
   <script src="sample-data.js"></script>

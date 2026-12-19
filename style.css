@@ -50,3 +50,33 @@ h2 { font-size: 1rem; margin: 18px 0 8px; color: var(--muted); font-weight: 600;
 .ok .pill { background: var(--ok-bg); color: var(--ok); }
 .card .meta { color: var(--muted); font-size: .88rem; margin-top: 2px; }
 .empty { color: var(--muted); text-align: center; padding: 24px 0; }
+
+/* ---- Stage 2: actions, dialogs ---- */
+header { display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; }
+.btn { border: 1px solid var(--line); background: var(--card); color: var(--text); border-radius: 8px;
+  padding: 7px 12px; font: inherit; font-size: .92rem; cursor: pointer; }
+.btn.primary { background: var(--accent); border-color: var(--accent); color: #fff; }
+.btn:disabled { opacity: .6; cursor: default; }
+header .btn { margin-top: 8px; white-space: nowrap; }
+.card .actions-row { display: flex; gap: 8px; margin-top: 8px; }
+.card .actions-row .btn { padding: 5px 12px; font-size: .85rem; }
+dialog { border: 1px solid var(--line); border-radius: 14px; padding: 18px; width: min(420px, calc(100vw - 32px));
+  background: var(--card); color: var(--text); }
+dialog::backdrop { background: rgba(0, 0, 0, .4); }
+dialog h3 { margin: 0 0 4px; }
+.dialog-sub { color: var(--muted); margin: 0 0 12px; font-size: .9rem; }
+dialog label { display: block; margin: 10px 0; font-size: .9rem; color: var(--muted); }
+dialog input, dialog textarea { display: block; width: 100%; margin-top: 4px; padding: 9px 10px;
+  border: 1px solid var(--line); border-radius: 8px; background: var(--bg); color: var(--text); font: inherit; }
+dialog fieldset { border: 0; padding: 0; margin: 12px 0; }
+dialog legend { font-size: .9rem; color: var(--muted); margin-bottom: 6px; }
+#people { display: flex; gap: 8px; flex-wrap: wrap; }
+#people label { margin: 0; display: flex; align-items: center; gap: 6px; color: var(--text);
+  border: 1px solid var(--line); border-radius: 999px; padding: 6px 12px; cursor: pointer; }
+#people input { width: auto; margin: 0; display: inline; }
+.actions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 14px; }
+.form-error { color: var(--overdue); font-size: .9rem; margin: 8px 0 0; }
+footer { text-align: center; margin: 24px 0 8px; }
+footer button { background: none; border: 0; color: var(--accent); font: inherit; cursor: pointer; text-decoration: underline; padding: 0; }
+.toast { position: fixed; left: 50%; bottom: 20px; transform: translateX(-50%); background: var(--text); color: var(--bg);
+  padding: 10px 16px; border-radius: 10px; font-size: .92rem; box-shadow: 0 4px 16px rgba(0,0,0,.2); }

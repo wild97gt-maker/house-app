@@ -27,6 +27,21 @@ through a small Google Apps Script that lives inside the sheet.
 To check it works, paste that URL into your browser with `?action=maintenance`
 on the end. You should see your maintenance items as text.
 
+## 2. Set the passcode (Stage 2)
+
+Changes from the app (Done, Add, Edit) need a shared passcode. You enter it once
+on each phone or computer.
+
+1. In the Apps Script editor, click the **gear icon** (Project Settings) in the left sidebar.
+2. Scroll to **Script Properties** and click **Add script property**.
+3. Property: `PASSCODE` (all caps). Value: the passcode you and Elaina will use.
+4. Click **Save script properties**.
+
+To change it later, edit the value here. Each device will ask for the new one
+the next time someone makes a change.
+
+The app also adds a **History** tab to your sheet the first time you mark something done.
+
 ### Updating the script later
 
 When the script changes in a later stage: paste the new code, save, then
@@ -36,5 +51,5 @@ When the script changes in a later stage: paste the new code, save, then
 ## What's public
 
 - The repo holds only the app's code, no house data.
-- Anyone who has the web app URL can read the Maintenance tab (Stage 1 is read-only).
-  Edits added in Stage 2 will need a passcode.
+- Anyone who has the web app URL can read the Maintenance tab.
+- Changes need the passcode. It's stored in the script's settings, not in this repo.
