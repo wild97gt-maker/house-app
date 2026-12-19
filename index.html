@@ -4,20 +4,28 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="robots" content="noindex">
-  <title>House Maintenance</title>
+  <title>House</title>
+  <link rel="icon" href="data:,">
   <link rel="stylesheet" href="style.css">
 </head>
 <body>
   <header>
     <div>
-      <h1>House Maintenance</h1>
+      <h1>House</h1>
       <p id="updated" class="muted"></p>
     </div>
     <button id="add-btn" class="btn primary" type="button">+ Add item</button>
   </header>
 
+  <nav class="nav" aria-label="Pages">
+    <a href="#maintenance">Maintenance</a>
+    <a href="#upgrades">Upgrades</a>
+    <a href="#repairs">Repairs</a>
+  </nav>
+
   <div id="banner" class="banner" hidden></div>
 
+  <div id="view-maintenance">
   <section class="tiles" aria-label="Summary">
     <button class="tile tile-overdue" data-filter="overdue"><span id="count-overdue">–</span><small>Past due</small></button>
     <button class="tile tile-soon" data-filter="soon"><span id="count-soon">–</span><small>Due soon</small></button>
@@ -35,6 +43,10 @@
   </section>
 
   <main id="list" aria-live="polite"><p class="muted">Loading…</p></main>
+  </div>
+
+  <div id="view-upgrades" hidden></div>
+  <div id="view-repairs" hidden></div>
 
   <footer id="device" class="muted"></footer>
 
@@ -72,6 +84,30 @@
     </form>
   </dialog>
 
+  <!-- Add / edit an upgrade or repair -->
+  <dialog id="project-dialog">
+    <form method="dialog" id="project-form">
+      <h3 id="project-title">Add upgrade</h3>
+      <label>Name <input type="text" name="item" required maxlength="160"></label>
+      <div class="two">
+        <label>Priority (1 = first) <input type="number" name="priority" min="0" step="1"></label>
+        <label>Status <select name="status"></select></label>
+      </div>
+      <div class="two">
+        <label>Category <input type="text" name="category" list="project-categories" maxlength="60"></label>
+        <label>Price (optional) <input type="number" name="price" min="0" step="any"></label>
+      </div>
+      <datalist id="project-categories"></datalist>
+      <label>Link (optional) <input type="url" name="link" placeholder="https://"></label>
+      <label>Notes (optional) <textarea name="notes" rows="3"></textarea></label>
+      <p class="form-error" hidden></p>
+      <div class="actions">
+        <button type="button" class="btn" data-close>Cancel</button>
+        <button type="submit" class="btn primary">Save</button>
+      </div>
+    </form>
+  </dialog>
+
   <!-- Passcode, once per device -->
   <dialog id="unlock-dialog">
     <form method="dialog" id="unlock-form">
@@ -92,6 +128,9 @@
 
   <script src="config.js"></script>
   <script src="sample-data.js"></script>
+  <script src="core.js"></script>
+  <script src="maintenance.js"></script>
+  <script src="projects.js"></script>
   <script src="app.js"></script>
 </body>
 </html>

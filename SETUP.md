@@ -42,6 +42,16 @@ the next time someone makes a change.
 
 The app also adds a **History** tab to your sheet the first time you mark something done.
 
+## 3. Upgrades and Repairs (Stage 3)
+
+The first time you open the Upgrades or Repairs page, the script adds two tabs to
+your sheet, **Upgrade List** and **Repair List**, and copies in the items from your
+old **Upgrades** tab (items with Category "Inspection" go to Repairs). The old tab
+isn't changed, so you can delete it once you're happy.
+
+Columns: Priority, Category, Item, Status, Price, Link, Notes, Done Date. You can
+edit these tabs directly in the sheet too.
+
 ### Updating the script later
 
 When the script changes in a later stage: paste the new code, save, then

@@ -13,12 +13,25 @@ const MAINTENANCE_TAB = 'Maintenance';
 const HISTORY_TAB = 'History';
 const HISTORY_HEADERS = ['Date Done', 'Item', 'Done By', 'Note', 'Logged At'];
 
+// Stage 3: two project lists, each in its own tab. They're created the first
+// time the app asks for them, seeded from the old "Upgrades" tab (items with
+// Category "Inspection" go to Repairs, the rest to Upgrades). The old tab is
+// left as it is.
+const OLD_UPGRADES_TAB = 'Upgrades';
+const PROJECT_LISTS = {
+  upgrades: { tab: 'Upgrade List', label: 'Upgrade', statuses: ['Idea', 'Planned', 'In progress', 'Done', 'Not doing'] },
+  repairs: { tab: 'Repair List', label: 'Repair', statuses: ['To do', 'In progress', 'Done', 'Not doing'] },
+};
+const PROJECT_HEADERS = ['Priority', 'Category', 'Item', 'Status', 'Price', 'Link', 'Notes', 'Done Date'];
+const P = { priority: 1, category: 2, item: 3, status: 4, price: 5, link: 6, notes: 7, doneDate: 8 };
+
 // ---- web app entry points ------------------------------------------------
 
 function doGet(e) {
   const action = (e && e.parameter && e.parameter.action) || 'maintenance';
   return respond_(function () {
     if (action === 'maintenance') return { items: getMaintenance_() };
+    if (action === 'projects') return { items: getProjects_(e.parameter.list) };
     throw new Error('Unknown action: ' + action);
   });
 }
@@ -35,6 +48,9 @@ function doPost(e) {
       if (body.action === 'done') return markDone_(body);
       if (body.action === 'add') return addItem_(body);
       if (body.action === 'edit') return editItem_(body);
+      if (body.action === 'projectAdd') return saveProject_(body, true);
+      if (body.action === 'projectEdit') return saveProject_(body, false);
+      if (body.action === 'projectStatus') return setProjectStatus_(body);
       throw new Error('Unknown action: ' + body.action);
     } finally {
       lock.releaseLock();
@@ -255,4 +271,145 @@ function logHistory_(date, item, by, note) {
     sheet.setFrozenRows(1);
   }
   sheet.appendRow([date, item, by, note, new Date()]);
+}
+
+// ---- projects (Stage 3) ----------------------------------------------------
+
+function projectList_(list) {
+  const cfg = PROJECT_LISTS[list];
+  if (!cfg) throw new Error('Unknown list: ' + list);
+  return cfg;
+}
+
+function projectSheet_(list) {
+  const cfg = projectList_(list);
+  const ss = SpreadsheetApp.getActiveSpreadsheet();
+  let sheet = ss.getSheetByName(cfg.tab);
+  if (sheet) return sheet;
+
+  const lock = LockService.getScriptLock();
+  lock.waitLock(20000);
+  try {
+    sheet = ss.getSheetByName(cfg.tab); // another request may have made it
+    if (sheet) return sheet;
+    sheet = ss.insertSheet(cfg.tab);
+    sheet.appendRow(PROJECT_HEADERS);
+    sheet.getRange(1, 1, 1, PROJECT_HEADERS.length).setFontWeight('bold');
+    sheet.setFrozenRows(1);
+    const rows = oldProjectRows_(list, cfg.statuses[0]);
+    if (rows.length) sheet.getRange(2, 1, rows.length, PROJECT_HEADERS.length).setValues(rows);
+    return sheet;
+  } finally {
+    lock.releaseLock();
+  }
+}
+
+/** Rows from the old Upgrades tab, which holds two tables stacked with repeated headers. */
+function oldProjectRows_(list, status) {
+  const old = SpreadsheetApp.getActiveSpreadsheet().getSheetByName(OLD_UPGRADES_TAB);
+  if (!old || old.getLastRow() < 2) return [];
+  const values = old.getDataRange().getValues();
+  const headers = values[0].map(function (h) { return String(h).trim().toLowerCase(); });
+  const at = function (name) { return headers.indexOf(name); };
+  const c = { priority: at('priority'), category: at('category'), item: at('item'), link: at('link'), price: at('price'), notes: at('notes') };
+  if (c.item < 0) return [];
+  const get = function (row, i) { return i >= 0 ? row[i] : ''; };
+
+  const out = [];
+  values.slice(1).forEach(function (row) {
+    const item = cleanText_(get(row, c.item));
+    if (!item || cleanText_(get(row, c.priority)).toLowerCase() === 'priority') return;
+    const isRepair = cleanText_(get(row, c.category)).toLowerCase() === 'inspection';
+    if (isRepair !== (list === 'repairs')) return;
+    out.push([get(row, c.priority), get(row, c.category), item, status,
+      get(row, c.price), get(row, c.link), get(row, c.notes), '']);
+  });
+  return out;
+}
+
+function getProjects_(list) {
+  const sheet = projectSheet_(list);
+  const tz = SpreadsheetApp.getActiveSpreadsheet().getSpreadsheetTimeZone();
+  const last = sheet.getLastRow();
+  if (last < 2) return [];
+  const values = sheet.getRange(2, 1, last - 1, PROJECT_HEADERS.length).getValues();
+  const blankToNull = function (v) { return v === '' || v == null ? null : v; };
+  const items = [];
+  values.forEach(function (row, i) {
+    const item = cleanText_(row[P.item - 1]);
+    if (!item) return;
+    const done = row[P.doneDate - 1];
+    items.push({
+      row: i + 2,
+      priority: blankToNull(row[P.priority - 1]),
+      category: cleanText_(row[P.category - 1]) || null,
+      item: item,
+      status: cleanText_(row[P.status - 1]) || PROJECT_LISTS[list].statuses[0],
+      price: blankToNull(row[P.price - 1]),
+      link: cleanText_(row[P.link - 1]) || null,
+      notes: cleanText_(row[P.notes - 1]) || null,
+      doneDate: done instanceof Date ? Utilities.formatDate(done, tz, 'yyyy-MM-dd') : null,
+    });
+  });
+  return items;
+}
+
+function numberOrBlank_(v, label) {
+  if (v === '' || v == null) return '';
+  const n = Number(v);
+  if (isNaN(n)) throw new Error(label + ' must be a number');
+  return n;
+}
+
+function saveProject_(b, isNew) {
+  const cfg = projectList_(b.list);
+  const sheet = projectSheet_(b.list);
+  const name = cleanText_(b.item);
+  if (!name) throw new Error('Give it a name');
+  const status = cleanText_(b.status) || cfg.statuses[0];
+  if (cfg.statuses.indexOf(status) < 0) throw new Error('Unknown status: ' + status);
+  const link = cleanText_(b.link);
+  if (link && !/^https?:\/\//i.test(link)) throw new Error('Links need to start with http:// or https://');
+
+  let row;
+  if (isNew) {
+    row = Math.max(sheet.getLastRow(), 1) + 1;
+    if (row > sheet.getMaxRows()) sheet.insertRowAfter(row - 1);
+  } else {
+    row = findRow_(sheet, { item: P.item }, Number(b.row), cleanText_(b.originalItem));
+  }
+  const prevStatus = isNew ? '' : cleanText_(sheet.getRange(row, P.status).getValue());
+
+  sheet.getRange(row, 1, 1, 7).setValues([[
+    numberOrBlank_(b.priority, 'Priority'), cleanText_(b.category), name, status,
+    numberOrBlank_(b.price, 'Price'), link, cleanText_(b.notes),
+  ]]);
+  applyDone_(b, cfg, sheet, row, name, prevStatus, status);
+  return { row: row };
+}
+
+function setProjectStatus_(b) {
+  const cfg = projectList_(b.list);
+  const sheet = projectSheet_(b.list);
+  const name = cleanText_(b.item);
+  const status = cleanText_(b.status);
+  if (cfg.statuses.indexOf(status) < 0) throw new Error('Unknown status: ' + status);
+  const row = findRow_(sheet, { item: P.item }, Number(b.row), name);
+  const prevStatus = cleanText_(sheet.getRange(row, P.status).getValue());
+  sheet.getRange(row, P.status).setValue(status);
+  applyDone_(b, cfg, sheet, row, name, prevStatus, status);
+  return { row: row };
+}
+
+/** Sets or clears Done Date, and logs to History when something becomes Done. */
+function applyDone_(b, cfg, sheet, row, name, prevStatus, status) {
+  const cell = sheet.getRange(row, P.doneDate);
+  if (status === 'Done' && prevStatus !== 'Done') {
+    const now = new Date();
+    const today = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+    cell.setValue(today);
+    logHistory_(today, cfg.label + ': ' + name, cleanText_(b.by), cleanText_(b.note));
+  } else if (status !== 'Done') {
+    cell.setValue('');
+  }
 }
