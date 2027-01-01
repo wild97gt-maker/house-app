@@ -124,9 +124,11 @@
     });
   }
 
+  function isUnlocked() { return !!(store.get(KEY_PASS) && store.get(KEY_PERSON)); }
+
   var unlockWaiter = null;
   function unlock() {
-    if (store.get(KEY_PASS) && store.get(KEY_PERSON)) return Promise.resolve();
+    if (isUnlocked()) return Promise.resolve();
     return new Promise(function (resolve, reject) {
       unlockWaiter = { resolve: resolve, reject: reject };
       var form = $('unlock-form');
@@ -183,6 +185,7 @@
       store.del(KEY_PASS);
       store.del(KEY_PERSON);
       renderDevice();
+      pages[currentPage].onShow(); // drop anything only unlocked devices can see
       toast('This device will ask for the passcode next time');
     };
   }
@@ -259,7 +262,7 @@
     parseDate: parseDate, addMonths: addMonths, today: today, fmtDate: fmtDate,
     isoDate: isoDate, isoToday: isoToday, daysBetween: daysBetween,
     toast: toast, banner: banner, formError: formError, setUpdated: setUpdated, needsSheet: needsSheet,
-    get: get, save: save, submitWith: submitWith,
+    get: get, save: save, isUnlocked: isUnlocked, submitWith: submitWith,
     register: register, start: start,
   };
 })();
