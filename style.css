@@ -111,3 +111,14 @@ dialog select { display: block; width: 100%; margin-top: 4px; padding: 9px 10px;
 .prio-low { color: var(--muted); }
 #send-email { margin-top: 10px; font-size: .85rem; text-decoration: none; padding: 7px 12px; border: 1px solid var(--line); background: var(--card); color: var(--text); }
 footer #device { margin-bottom: 4px; }
+
+/* ---- Appliances ---- */
+.card.nodate { border-left-color: var(--accent); }
+.nodate .pill { background: var(--bg); color: var(--accent); }
+.tile.active { border-color: var(--accent); }
+.linkish { background: none; border: 0; padding: 0; font: inherit; color: var(--accent); text-decoration: underline; cursor: pointer; }
+.serial { color: var(--text); user-select: all; overflow-wrap: anywhere; }
+@media (max-width: 440px) {
+  .nav { gap: 0; }
+  .nav a { padding: 8px 6px; font-size: .9rem; }
+}

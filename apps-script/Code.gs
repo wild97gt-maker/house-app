@@ -4,9 +4,9 @@
  * Paste this whole file into your Google Sheet: Extensions > Apps Script.
  * Then deploy it as a web app (see SETUP.md).
  *
- * Reading (GET ?action=maintenance) is open to anyone with the link.
- * Changes (POST) need the passcode saved in Project Settings >
- * Script Properties as PASSCODE.
+ * Reading (GET ?action=maintenance) is open to anyone with the link, except
+ * appliance serial numbers. Those, and all changes (POST), need the passcode
+ * saved in Project Settings > Script Properties as PASSCODE.
  */
 
 const MAINTENANCE_TAB = 'Maintenance';
@@ -47,6 +47,7 @@ function doGet(e) {
   return respond_(function () {
     if (action === 'maintenance') return { items: getMaintenance_() };
     if (action === 'projects') return { items: getProjects_(e.parameter.list) };
+    if (action === 'appliances') return { items: getAppliances_(false) };
     throw new Error('Unknown action: ' + action);
   });
 }
@@ -56,6 +57,7 @@ function doPost(e) {
     const body = JSON.parse((e && e.postData && e.postData.contents) || '{}');
     checkPasscode_(body.passcode);
     if (body.action === 'check') return {};
+    if (body.action === 'appliances') return { items: getAppliances_(true) };
 
     const lock = LockService.getScriptLock();
     lock.waitLock(20000);
@@ -66,6 +68,8 @@ function doPost(e) {
       if (body.action === 'projectAdd') return saveProject_(body, true);
       if (body.action === 'projectEdit') return saveProject_(body, false);
       if (body.action === 'projectStatus') return setProjectStatus_(body);
+      if (body.action === 'applianceAdd') return saveAppliance_(body, true);
+      if (body.action === 'applianceEdit') return saveAppliance_(body, false);
       if (body.action === 'sendEmail') { weeklyEmail(); return {}; }
       throw new Error('Unknown action: ' + body.action);
     } finally {
@@ -439,6 +443,149 @@ function applyDone_(b, cfg, sheet, row, name, prevStatus, status) {
   } else if (status !== 'Done') {
     cell.setValue('');
   }
+}
+
+// ---- appliances and key systems --------------------------------------------
+//
+// The Appliances tab is created the first time the app asks for it. Columns are
+// found by header text, so they can be reordered. Serial numbers are only ever
+// sent after the passcode check in doPost.
+
+const APPLIANCE_TAB = 'Appliances';
+const APPLIANCE_FIELDS = [
+  { key: 'item', header: 'Item', type: 'text' },
+  { key: 'make', header: 'Make', type: 'text' },
+  { key: 'model', header: 'Model', type: 'text' },
+  { key: 'serial', header: 'Serial Number', type: 'text' },
+  { key: 'bought', header: 'Bought / Installed', type: 'date' },
+  { key: 'lifespanYears', header: 'Lifespan (years)', type: 'number', label: 'Lifespan' },
+  { key: 'price', header: 'Price', type: 'number', label: 'Price' },
+  { key: 'warrantyEnds', header: 'Warranty Ends', type: 'date' },
+  { key: 'source', header: 'Bought From / Installer', type: 'text' },
+  { key: 'parts', header: 'Parts & Sizes', type: 'text' },
+  { key: 'link', header: 'Manual Link', type: 'text' },
+  { key: 'notes', header: 'Notes', type: 'text' },
+];
+// Maintenance rows that track replacing the whole thing, used to fill the new tab.
+const APPLIANCE_SEED = ['Water Heater', 'Furnace', 'AC Unit', 'Roof', 'Smoke Detectors'];
+const APPLIANCE_BLANKS = ['Refrigerator', 'Range', 'Washer', 'Dryer'];
+
+function applianceSheet_() {
+  const ss = SpreadsheetApp.getActiveSpreadsheet();
+  let sheet = ss.getSheetByName(APPLIANCE_TAB);
+  if (sheet) return sheet;
+
+  const lock = LockService.getScriptLock();
+  lock.waitLock(20000);
+  try {
+    sheet = ss.getSheetByName(APPLIANCE_TAB); // another request may have made it
+    if (sheet) return sheet;
+    const rows = applianceSeedRows_(); // read first, so an error can't leave an empty tab
+    sheet = ss.insertSheet(APPLIANCE_TAB);
+    sheet.appendRow(APPLIANCE_FIELDS.map(function (f) { return f.header; }));
+    sheet.getRange(1, 1, 1, APPLIANCE_FIELDS.length).setFontWeight('bold');
+    sheet.setFrozenRows(1);
+    // Plain text, so Sheets doesn't turn a serial like 00123 or 12E5 into a number.
+    APPLIANCE_FIELDS.forEach(function (f, i) {
+      if (f.type === 'text') sheet.getRange(2, i + 1, sheet.getMaxRows() - 1, 1).setNumberFormat('@');
+    });
+    sheet.getRange(2, 1, rows.length, APPLIANCE_FIELDS.length).setValues(rows);
+    return sheet;
+  } finally {
+    lock.releaseLock();
+  }
+}
+
+function applianceSeedRows_() {
+  const maintenance = getMaintenance_();
+  const seeded = APPLIANCE_SEED.map(function (name) {
+    const m = maintenance.filter(function (it) { return it.item.toLowerCase() === name.toLowerCase(); })[0];
+    return {
+      item: name,
+      bought: m && m.lastMaintained ? parseDate_(m.lastMaintained) : '',
+      lifespanYears: m && m.intervalMonths ? m.intervalMonths / 12 : '',
+    };
+  });
+  return seeded.concat(APPLIANCE_BLANKS.map(function (name) { return { item: name }; })).map(function (it) {
+    return APPLIANCE_FIELDS.map(function (f) { return it[f.key] == null ? '' : it[f.key]; });
+  });
+}
+
+/** 1-based column for each field key, by header text. 0 = missing. */
+function applianceColumns_(sheet) {
+  const headers = sheet.getRange(1, 1, 1, sheet.getLastColumn()).getValues()[0]
+    .map(function (h) { return cleanText_(h).toLowerCase(); });
+  const c = {};
+  APPLIANCE_FIELDS.forEach(function (f) { c[f.key] = headers.indexOf(f.header.toLowerCase()) + 1; });
+  if (!c.item) throw new Error('The Appliances tab needs an "Item" column');
+  return c;
+}
+
+/** All appliances. Serial numbers are left out unless includeSerial is true. */
+function getAppliances_(includeSerial) {
+  const sheet = applianceSheet_();
+  const c = applianceColumns_(sheet);
+  const tz = SpreadsheetApp.getActiveSpreadsheet().getSpreadsheetTimeZone();
+  const values = sheet.getDataRange().getValues();
+  const items = [];
+  values.slice(1).forEach(function (row, i) {
+    if (!cleanText_(row[c.item - 1])) return;
+    const out = { row: i + 2 };
+    APPLIANCE_FIELDS.forEach(function (f) {
+      const v = c[f.key] ? row[c[f.key] - 1] : '';
+      if (f.key === 'serial') {
+        out.hasSerial = !!cleanText_(v);
+        if (includeSerial) out.serial = cleanText_(v) || null;
+      } else if (f.type === 'date') {
+        out[f.key] = v instanceof Date ? Utilities.formatDate(v, tz, 'yyyy-MM-dd') : null;
+      } else if (f.type === 'number') {
+        out[f.key] = v === '' || v == null || isNaN(Number(v)) ? null : Number(v);
+      } else {
+        out[f.key] = cleanText_(v) || null;
+      }
+    });
+    items.push(out);
+  });
+  return items;
+}
+
+function saveAppliance_(b, isNew) {
+  const sheet = applianceSheet_();
+  const c = applianceColumns_(sheet);
+  if (!cleanText_(b.item)) throw new Error('Give it a name');
+  const link = cleanText_(b.link);
+  if (link && !/^https?:\/\//i.test(link)) throw new Error('Links need to start with http:// or https://');
+
+  // Check everything before writing anything. Fields the app didn't send stay as they are.
+  const writes = [];
+  APPLIANCE_FIELDS.forEach(function (f) {
+    if (b[f.key] === undefined) return;
+    let v = cleanText_(b[f.key]);
+    if (f.type === 'date') v = v ? parseDate_(v) : '';
+    if (f.type === 'number') {
+      v = numberOrBlank_(v, f.label);
+      if (v !== '' && v < 0) throw new Error(f.label + ' can\u2019t be negative');
+    }
+    if (!c[f.key]) {
+      if (v === '') return;
+      throw new Error('The Appliances tab is missing its "' + f.header + '" column');
+    }
+    writes.push({ col: c[f.key], value: v, text: f.type === 'text' });
+  });
+
+  let row;
+  if (isNew) {
+    row = Math.max(sheet.getLastRow(), 1) + 1;
+    if (row > sheet.getMaxRows()) sheet.insertRowAfter(row - 1);
+  } else {
+    row = findRow_(sheet, c, Number(b.row), cleanText_(b.originalItem));
+  }
+  writes.forEach(function (w) {
+    const cell = sheet.getRange(row, w.col);
+    if (w.text) cell.setNumberFormat('@');
+    cell.setValue(w.value);
+  });
+  return { row: row };
 }
 
 // ---- weekly email (Stage 4) ------------------------------------------------

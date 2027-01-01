@@ -69,6 +69,15 @@ done that week. It's sent from the Google account that owns the sheet.
 To send one any time, use **Email the weekly update now** at the bottom of the app.
 To turn the schedule off, run **stopWeeklyEmail** the same way.
 
+## 5. Appliances
+
+The first time you open the Appliances page, the script adds an **Appliances** tab to
+your sheet. It copies the dates and lifespans for the water heater, furnace, AC, roof
+and smoke detectors from **Maintenance** (which isn't changed), and adds blank entries
+for the refrigerator, range, washer and dryer. Delete a row in the sheet to remove one.
+
+You can reorder the columns, but keep the header names as they are.
+
 ### Updating the script later
 
 When the script changes in a later stage: paste the new code, save, then
@@ -78,5 +87,7 @@ When the script changes in a later stage: paste the new code, save, then
 ## What's public
 
 - The repo holds only the app's code, no house data.
-- Anyone who has the web app URL can read the Maintenance tab.
+- Anyone who has the app link can read the Maintenance, Upgrade List, Repair List and
+  Appliances tabs, except serial numbers.
+- Serial numbers are only sent to a device after the passcode is entered on it.
 - Changes need the passcode. It's stored in the script's settings, not in this repo.

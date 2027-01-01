@@ -21,6 +21,7 @@
     <a href="#maintenance">Maintenance</a>
     <a href="#upgrades">Upgrades</a>
     <a href="#repairs">Repairs</a>
+    <a href="#appliances">Appliances</a>
   </nav>
 
   <div id="banner" class="banner" hidden></div>
@@ -47,6 +48,7 @@
 
   <div id="view-upgrades" hidden></div>
   <div id="view-repairs" hidden></div>
+  <div id="view-appliances" hidden></div>
 
   <footer class="muted">
     <div id="device"></div>
@@ -118,6 +120,37 @@
     </form>
   </dialog>
 
+  <!-- Add / edit an appliance or key system -->
+  <dialog id="appliance-dialog">
+    <form method="dialog" id="appliance-form">
+      <h3 id="appliance-title">Add appliance</h3>
+      <label>Name <input type="text" name="item" required maxlength="120" placeholder="e.g. Dishwasher"></label>
+      <div class="two">
+        <label>Make <input type="text" name="make" maxlength="80"></label>
+        <label>Model <input type="text" name="model" maxlength="80" autocapitalize="characters" autocomplete="off" spellcheck="false"></label>
+      </div>
+      <label>Serial number (needs the passcode to see)
+        <input type="text" name="serial" maxlength="80" autocapitalize="characters" autocomplete="off" spellcheck="false"></label>
+      <div class="two">
+        <label>Bought or installed <input type="date" name="bought"></label>
+        <label>Lifespan (years) <input type="number" name="lifespanYears" min="0" step="any"></label>
+      </div>
+      <div class="two">
+        <label>Warranty ends <input type="date" name="warrantyEnds"></label>
+        <label>Price <input type="number" name="price" min="0" step="any"></label>
+      </div>
+      <label>Bought from or installer <input type="text" name="source" maxlength="120"></label>
+      <label>Filter or part sizes <input type="text" name="parts" maxlength="200" placeholder="e.g. 16x25x1 filter"></label>
+      <label>Manual link <input type="url" name="link" placeholder="https://"></label>
+      <label>Notes (anyone with the app link can see these) <textarea name="notes" rows="3"></textarea></label>
+      <p class="form-error" hidden></p>
+      <div class="actions">
+        <button type="button" class="btn" data-close>Cancel</button>
+        <button type="submit" class="btn primary">Save</button>
+      </div>
+    </form>
+  </dialog>
+
   <!-- Passcode, once per device -->
   <dialog id="unlock-dialog">
     <form method="dialog" id="unlock-form">
@@ -141,6 +174,7 @@
   <script src="core.js"></script>
   <script src="maintenance.js"></script>
   <script src="projects.js"></script>
+  <script src="appliances.js"></script>
   <script src="app.js"></script>
 </body>
 </html>
